@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NutriTrack — Daily Calorie & Macro Tracker</title>
+
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Mono:wght@300;400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+
+</head>
+<body>
+
+<div class="app-wrapper">
+
+  <header>
+    <div class="logo">Nutri<span>Track</span></div>
+    <div class="date-badge" id="dateBadge"></div>
+  </header>
+
+  <!-- GOAL SETUP -->
+  <div id="goal-setup">
+    <div class="section-label">Set Your Daily Goals</div>
+    <div class="goal-grid">
+      <div class="input-group">
+        <label>Calories (kcal)</label>
+        <input type="number" id="goalCal" placeholder="e.g. 2000" min="0">
+      </div>
+      <div class="input-group">
+        <label>Protein (g)</label>
+        <input type="number" id="goalProtein" placeholder="e.g. 150" min="0">
+      </div>
+      <div class="input-group">
+        <label>Carbs (g)</label>
+        <input type="number" id="goalCarbs" placeholder="e.g. 250" min="0">
+      </div>
+      <div class="input-group">
+        <label>Fats (g)</label>
+        <input type="number" id="goalFats" placeholder="e.g. 65" min="0">
+      </div>
+    </div>
+    <button class="btn btn-primary" onclick="saveGoal()">Save Goal &amp; Start Tracking</button>
+  </div>
+
+  <!-- DASHBOARD -->
+  <div id="dashboard" class="hidden">
+    <div class="goal-edit-bar">
+      <button class="btn btn-ghost" style="font-size:11px;padding:6px 14px;" onclick="editGoal()">⚙ Edit Goal</button>
+    </div>
+
+    <div class="cal-card">
+      <div class="cal-header">
+        <div>
+          <div class="cal-consumed" id="calConsumed">0</div>
+          <div class="cal-goal-text">of <span id="calGoalText">0</span> kcal goal</div>
+        </div>
+        <div class="cal-remaining-badge under" id="calBadge">0 kcal left</div>
+      </div>
+      <div class="progress-wrap">
+        <div class="progress-fill" id="calProgress" style="width:0%"></div>
+      </div>
+    </div>
+
+    <div class="macro-row">
+      <div class="macro-card protein">
+        <div class="macro-name">Protein</div>
+        <div class="macro-value" id="proteinConsumed">0<span style="font-size:14px">g</span></div>
+        <div class="macro-sub">of <span id="proteinGoalText">0</span>g</div>
+        <div class="macro-progress-wrap">
+          <div class="macro-progress-fill" id="proteinProgress" style="width:0%"></div>
+        </div>
+      </div>
+      <div class="macro-card carbs">
+        <div class="macro-name">Carbs</div>
+        <div class="macro-value" id="carbsConsumed">0<span style="font-size:14px">g</span></div>
+        <div class="macro-sub">of <span id="carbsGoalText">0</span>g</div>
+        <div class="macro-progress-wrap">
+          <div class="macro-progress-fill" id="carbsProgress" style="width:0%"></div>
+        </div>
+      </div>
+      <div class="macro-card fats">
+        <div class="macro-name">Fats</div>
+        <div class="macro-value" id="fatsConsumed">0<span style="font-size:14px">g</span></div>
+        <div class="macro-sub">of <span id="fatsGoalText">0</span>g</div>
+        <div class="macro-progress-wrap">
+          <div class="macro-progress-fill" id="fatsProgress" style="width:0%"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="bottom-row">
+      <div class="chart-card">
+        <div class="section-label">Macro Distribution</div>
+        <div class="chart-canvas-wrap">
+          <canvas id="macroChart" width="180" height="180"></canvas>
+        </div>
+        <div class="chart-legend">
+          <div class="legend-item">
+            <div class="legend-dot" style="background:var(--protein-c)"></div>
+            <span class="legend-label">Protein</span>
+            <span class="legend-val" id="legendProtein">0g</span>
+          </div>
+          <div class="legend-item">
+            <div class="legend-dot" style="background:var(--carbs-c)"></div>
+            <span class="legend-label">Carbs</span>
+            <span class="legend-val" id="legendCarbs">0g</span>
+          </div>
+          <div class="legend-item">
+            <div class="legend-dot" style="background:var(--fats-c)"></div>
+            <span class="legend-label">Fats</span>
+            <span class="legend-val" id="legendFats">0g</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="suggest-card">
+        <div class="section-label">Smart Suggestions</div>
+        <div class="suggest-list" id="suggestionList">
+          <div style="color:var(--muted);font-size:12px;margin-top:12px;">Log meals to get personalized food suggestions based on your macro gaps.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ADD MEAL -->
+  <div id="add-meal-section">
+    <div class="section-label">Log a Meal</div>
+    <div class="meal-form-row">
+      <div class="input-group">
+        <label>Food Item</label>
+        <input type="text" id="foodInput" placeholder="Search or type food name..." list="foodSuggestions" oninput="onFoodInput()">
+        <datalist id="foodSuggestions"></datalist>
+      </div>
+      <div class="input-group">
+        <label>Quantity (g)</label>
+        <input type="number" id="qtyInput" placeholder="100" min="1" oninput="onFoodInput()">
+      </div>
+      <button class="btn btn-primary" onclick="addMeal()">Add</button>
+    </div>
+    <div class="food-preview" id="foodPreview">
+      <div class="prev-stat">Cal: <span id="prevCal">-</span></div>
+      <div class="prev-stat">Protein: <span id="prevProtein">-</span>g</div>
+      <div class="prev-stat">Carbs: <span id="prevCarbs">-</span>g</div>
+      <div class="prev-stat">Fats: <span id="prevFats">-</span>g</div>
+    </div>
+  </div>
+
+  <!-- MEALS LOG -->
+  <div id="meals-section">
+    <div class="meals-header">
+      <div class="section-label" style="margin-bottom:0">Today's Log</div>
+      <button class="btn btn-ghost" style="font-size:11px;padding:6px 14px;" onclick="confirmReset()">Reset Day</button>
+    </div>
+    <div id="meals-list">
+      <div class="empty-state">
+        <span class="empty-icon">🥗</span>
+        No meals logged yet. Add your first meal above!
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<!-- EDIT MODAL -->
+<div class="modal-overlay hidden" id="editModal">
+  <div class="modal">
+    <div class="modal-title">Edit Meal</div>
+    <div class="input-group" style="margin-bottom:12px">
+      <label>Food Name</label>
+      <input type="text" id="editFoodName" readonly style="opacity:0.5">
+    </div>
+    <div class="input-group">
+      <label>Quantity (g)</label>
+      <input type="number" id="editQty" min="1">
+    </div>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" onclick="closeModal()">Cancel</button>
+      <button class="btn btn-primary" onclick="saveEdit()">Save</button>
+    </div>
+  </div>
+</div>
+
+<!-- RESET MODAL -->
+<div class="modal-overlay hidden" id="resetModal">
+  <div class="modal">
+    <div class="modal-title">Reset today's log?</div>
+    <p style="color:var(--muted);font-size:13px;margin-bottom:8px">This will clear all meals for today. Your goal will be kept.</p>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" onclick="closeResetModal()">Cancel</button>
+      <button class="btn btn-primary" style="background:var(--accent3);color:#fff;" onclick="resetDay()">Reset</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script src="script.js"></script>
+</body>
+</html>
