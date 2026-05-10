@@ -1189,6 +1189,11 @@ function addMeal() {
   document.getElementById('qtyInput').value  = '';
   document.getElementById('foodPreview').classList.remove('active');
   if (food) showToast('Added ' + name + ' (' + qty + 'g)');
+
+  // Record time of meal for meal-reminder scheduling
+  recordMealTime();
+  // Reschedule notifications (goal proximity may have changed)
+  scheduleNotifications();
 }
 
 function recalcTotals() {
@@ -1446,4 +1451,527 @@ function showToast(msg) {
   toastTimer = setTimeout(() => el.classList.remove('show'), 2800);
 }
 
+
+// ═══════════════════════════════════════════════════════════
+// PWA: SERVICE WORKER REGISTRATION
+// ═══════════════════════════════════════════════════════════
+
+// We register the SW as soon as the page loads.
+// After registration, the SW installs and caches files.
+// On subsequent loads, the SW serves from cache = offline works.
+let swRegistration = null; // We'll store the SW registration here
+
+async function registerServiceWorker() {
+  if (!('serviceWorker' in navigator)) {
+    console.warn('Service Workers not supported in this browser');
+    return;
+  }
+
+  try {
+    // Register sw.js — path is relative to index.html
+    swRegistration = await navigator.serviceWorker.register('./sw.js', {
+      scope: './'
+    });
+    console.log('[App] SW registered:', swRegistration.scope);
+
+    // Listen for SW updates (new version deployed)
+    swRegistration.addEventListener('updatefound', () => {
+      console.log('[App] New SW version found');
+    });
+
+  } catch (err) {
+    console.error('[App] SW registration failed:', err);
+  }
+}
+
+// ═══════════════════════════════════════════════════════════
+// NOTIFICATIONS: PERMISSION + SCHEDULING
+// ═══════════════════════════════════════════════════════════
+
+// HOW IT WORKS:
+// 1. We ask the user for notification permission (one-time prompt).
+// 2. We save their preferences (meal reminder, goal alert, etc.) to localStorage.
+// 3. Every time a meal is added OR the app loads, we call scheduleNotifications().
+// 4. scheduleNotifications() sends messages to the SW with { delayMs, title, body }.
+// 5. The SW sets setTimeout and fires showNotification() when the time comes.
+// 6. Because the SW runs in the background, notifications fire even if the tab is closed.
+
+function getNotifSettings() {
+  const raw = localStorage.getItem('nutritrack_notif');
+  return raw ? JSON.parse(raw) : {
+    mealReminder: false,
+    mealReminderHrs: 4,
+    goalAlert: false,
+    dailySummary: false,
+    dailySummaryTime: '21:00',
+    water: false,
+    waterIntervalHrs: 2,
+    waterStart: '08:00',
+    waterEnd: '22:00',
+  };
+}
+
+function saveNotifSettings() {
+  const settings = {
+    mealReminder:       document.getElementById('toggleMealReminder').checked,
+    mealReminderHrs:    parseInt(document.getElementById('mealReminderHrs').value) || 4,
+    goalAlert:          document.getElementById('toggleGoalAlert').checked,
+    dailySummary:       document.getElementById('toggleDailySummary').checked,
+    dailySummaryTime:   document.getElementById('dailySummaryTime').value,
+    water:              document.getElementById('toggleWater').checked,
+    waterIntervalHrs:   parseFloat(document.getElementById('waterIntervalHrs').value) || 2,
+    waterStart:         document.getElementById('waterStart').value,
+    waterEnd:           document.getElementById('waterEnd').value,
+  };
+  localStorage.setItem('nutritrack_notif', JSON.stringify(settings));
+
+  // Show/hide sub-options
+  document.getElementById('mealReminderHrsWrap').style.display =
+    settings.mealReminder ? 'flex' : 'none';
+  document.getElementById('dailySummaryTimeWrap').style.display =
+    settings.dailySummary ? 'flex' : 'none';
+  document.getElementById('waterOptionsWrap').style.display =
+    settings.water ? 'flex' : 'none';
+
+  // Update slots preview
+  if (settings.water) updateWaterPreview(settings);
+
+  // Reschedule with new settings
+  scheduleNotifications();
+  scheduleWaterReminders(settings);
+}
+
+async function requestNotifPermission() {
+  // Notification.requestPermission() shows the browser prompt.
+  // It can only be called in response to a user gesture (button click).
+  // Returns: 'granted' | 'denied' | 'default'
+  const result = await Notification.requestPermission();
+  updateNotifUI();
+  if (result === 'granted') {
+    showToast('Notifications enabled!');
+    scheduleNotifications();
+  } else {
+    showToast('Notifications blocked. Enable in browser settings.');
+  }
+}
+
+function updateNotifUI() {
+  if (!('Notification' in window)) {
+    document.getElementById('notifPermStatus').textContent =
+      'Notifications not supported in this browser.';
+    document.getElementById('notifControls').style.opacity = '0.4';
+    document.getElementById('notifControls').style.pointerEvents = 'none';
+    return;
+  }
+
+  const perm = Notification.permission;
+  const statusEl  = document.getElementById('notifPermStatus');
+  const requestBtn = document.getElementById('notifRequestBtn');
+
+  if (perm === 'granted') {
+    statusEl.textContent = '✓ Notifications are enabled';
+    statusEl.style.color = 'var(--accent)';
+    requestBtn.style.display = 'none';
+    document.getElementById('notifControls').style.opacity = '1';
+    document.getElementById('notifControls').style.pointerEvents = 'auto';
+  } else if (perm === 'denied') {
+    statusEl.textContent = '✕ Blocked — go to browser Settings → Site Settings → Notifications to allow';
+    statusEl.style.color = 'var(--accent3)';
+    requestBtn.style.display = 'none';
+    document.getElementById('notifControls').style.opacity = '0.4';
+    document.getElementById('notifControls').style.pointerEvents = 'none';
+  } else {
+    // 'default' — not asked yet
+    statusEl.textContent = 'Permission not granted yet. Click below to enable.';
+    statusEl.style.color = 'var(--muted)';
+    requestBtn.style.display = 'inline-block';
+    document.getElementById('notifControls').style.opacity = '0.4';
+    document.getElementById('notifControls').style.pointerEvents = 'none';
+  }
+}
+
+// ── WATER REMINDER SCHEDULING ──────────────────────────────
+
+// Compute all reminder slots between start and end time at the given interval.
+// Returns array of { label: "8:00 AM", delayMs: 3600000 } objects
+// Generates the full daily schedule as "HH:MM" strings (stored permanently)
+// Only called when user explicitly saves settings — NOT on every page load
+function generateWaterSchedule(settings) {
+  const [startH, startM] = settings.waterStart.split(':').map(Number);
+  const [endH,   endM]   = settings.waterEnd.split(':').map(Number);
+  const intervalMs = settings.waterIntervalHrs * 60 * 60 * 1000;
+
+  const startDate = new Date(); startDate.setHours(startH, startM, 0, 0);
+  const endDate   = new Date(); endDate.setHours(endH,   endM,   0, 0);
+
+  const slots = [];
+  let cursor = new Date(startDate);
+  while (cursor <= endDate) {
+    const hh = String(cursor.getHours()).padStart(2, '0');
+    const mm = String(cursor.getMinutes()).padStart(2, '0');
+    slots.push(`${hh}:${mm}`);
+    cursor = new Date(cursor.getTime() + intervalMs);
+  }
+  return slots; // e.g. ["08:00", "10:00", "12:00", "14:00", "16:00", "18:00", "20:00", "22:00"]
+}
+
+// Reads stored HH:MM slots and sends only future ones to the SW
+// Called on every page load — uses stored schedule, never regenerates
+function scheduleWaterReminders() {
+  if (!swRegistration || Notification.permission !== 'granted') return;
+  const sw = swRegistration.active;
+  if (!sw) return;
+
+  const s = getNotifSettings();
+  if (!s.water || !s.waterSlots || !s.waterSlots.length) {
+    sw.postMessage({ type: 'CANCEL_WATER' });
+    return;
+  }
+
+  const now = Date.now();
+  const futureDelays = [];
+
+  s.waterSlots.forEach(timeStr => {
+    const [hh, mm] = timeStr.split(':').map(Number);
+    const fireAt = new Date(); fireAt.setHours(hh, mm, 0, 0);
+    const delayMs = fireAt - now;
+    if (delayMs > 0) futureDelays.push(delayMs);
+  });
+
+  sw.postMessage({
+    type: 'SCHEDULE_WATER',
+    payload: { slots: futureDelays }
+  });
+}
+
+function saveNotifSettings() {
+  const existing = getNotifSettings(); // load previous settings first
+
+  const waterEnabled  = document.getElementById('toggleWater').checked;
+  const waterInterval = parseFloat(document.getElementById('waterIntervalHrs').value) || 2;
+  const waterStart    = document.getElementById('waterStart').value;
+  const waterEnd      = document.getElementById('waterEnd').value;
+
+  // Only regenerate the water schedule if the user actually changed water settings
+  // We detect a change by comparing against what was previously stored
+  const waterSettingsChanged =
+    waterEnabled !== existing.water ||
+    waterInterval !== existing.waterIntervalHrs ||
+    waterStart !== existing.waterStart ||
+    waterEnd !== existing.waterEnd;
+
+  const newWaterSlots = waterEnabled && waterSettingsChanged
+    ? generateWaterSchedule({ waterStart, waterEnd, waterIntervalHrs: waterInterval })
+    : existing.waterSlots || [];  // keep the old schedule untouched
+
+  const settings = {
+    mealReminder:     document.getElementById('toggleMealReminder').checked,
+    mealReminderHrs:  parseInt(document.getElementById('mealReminderHrs').value) || 4,
+    goalAlert:        document.getElementById('toggleGoalAlert').checked,
+    dailySummary:     document.getElementById('toggleDailySummary').checked,
+    dailySummaryTime: document.getElementById('dailySummaryTime').value,
+    water:            waterEnabled,
+    waterIntervalHrs: waterInterval,
+    waterStart,
+    waterEnd,
+    waterSlots:       newWaterSlots,  // persisted HH:MM list, user-owned
+  };
+
+  localStorage.setItem('nutritrack_notif', JSON.stringify(settings));
+
+  // Show/hide sub-options
+  document.getElementById('mealReminderHrsWrap').style.display =
+    settings.mealReminder ? 'flex' : 'none';
+  document.getElementById('dailySummaryTimeWrap').style.display =
+    settings.dailySummary ? 'flex' : 'none';
+  document.getElementById('waterOptionsWrap').style.display =
+    settings.water ? 'flex' : 'none';
+
+  if (settings.water) updateWaterPreview(settings);
+
+  scheduleNotifications();
+  scheduleWaterReminders(); // uses stored slots, not recomputed
+}
+
+function updateWaterPreview(settings) {
+  const el    = document.getElementById('waterSlotsPreview');
+  const slots = settings.waterSlots || [];
+
+  if (!slots.length) {
+    el.textContent = 'No schedule saved yet.';
+    return;
+  }
+
+  const now = new Date();
+  const formatted = slots.map(timeStr => {
+    const [hh, mm] = timeStr.split(':').map(Number);
+    const t = new Date(); t.setHours(hh, mm, 0, 0);
+    const isPast = t < now;
+    const label  = t.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+    return isPast
+      ? `<span style="color:var(--muted);text-decoration:line-through">${label}</span>`
+      : `<span style="color:var(--accent2)">${label}</span>`;
+  });
+
+  el.innerHTML = '⏰ Today\'s schedule: ' + formatted.join(' · ');
+}
+
+function openNotifPanel() {
+  const s = getNotifSettings();
+  document.getElementById('toggleMealReminder').checked  = s.mealReminder;
+  document.getElementById('mealReminderHrs').value       = s.mealReminderHrs;
+  document.getElementById('toggleGoalAlert').checked     = s.goalAlert;
+  document.getElementById('toggleDailySummary').checked  = s.dailySummary;
+  document.getElementById('dailySummaryTime').value      = s.dailySummaryTime;
+  document.getElementById('toggleWater').checked         = s.water;
+  document.getElementById('waterIntervalHrs').value      = s.waterIntervalHrs;
+  document.getElementById('waterStart').value            = s.waterStart;
+  document.getElementById('waterEnd').value              = s.waterEnd;
+
+  document.getElementById('mealReminderHrsWrap').style.display =
+    s.mealReminder ? 'flex' : 'none';
+  document.getElementById('dailySummaryTimeWrap').style.display =
+    s.dailySummary ? 'flex' : 'none';
+  document.getElementById('waterOptionsWrap').style.display =
+    s.water ? 'flex' : 'none';
+
+  if (s.water) updateWaterPreview(s);
+  renderCustomReminderList();
+
+  updateNotifUI();
+  document.getElementById('notifModal').classList.remove('hidden');
+}
+
+function closeNotifModal() {
+  document.getElementById('notifModal').classList.add('hidden');
+}
+// ── CUSTOM REMINDERS ──────────────────────────────────────
+// Stored in localStorage as an array of { id, title, body, time }
+// "time" is "HH:MM" string (today). Once fired or past, they're deleted on next load.
+
+function getCustomReminders() {
+  const raw = localStorage.getItem('nutritrack_custom_reminders');
+  return raw ? JSON.parse(raw) : [];
+}
+
+function saveCustomReminders(list) {
+  localStorage.setItem('nutritrack_custom_reminders', JSON.stringify(list));
+}
+
+function addCustomReminder() {
+  if (Notification.permission !== 'granted') {
+    showToast('Enable notifications first');
+    return;
+  }
+
+  const title = document.getElementById('customTitle').value.trim();
+  const time  = document.getElementById('customTime').value;
+  const body  = document.getElementById('customBody').value.trim();
+
+  if (!title) { showToast('Please enter a reminder title'); return; }
+  if (!time)  { showToast('Please pick a time'); return; }
+
+  // Check the time is in the future
+  const [hh, mm] = time.split(':').map(Number);
+  const fireAt = new Date(); fireAt.setHours(hh, mm, 0, 0);
+  if (fireAt <= new Date()) { showToast('Pick a future time'); return; }
+
+  const reminder = {
+    id:    Date.now().toString(),   // unique ID
+    title,
+    body:  body || title,
+    time,                           // "HH:MM"
+  };
+
+  const list = getCustomReminders();
+  list.push(reminder);
+  saveCustomReminders(list);
+
+  scheduleCustomReminder(reminder);
+  renderCustomReminderList();
+
+  // Clear inputs
+  document.getElementById('customTitle').value = '';
+  document.getElementById('customTime').value  = '';
+  document.getElementById('customBody').value  = '';
+
+  showToast('Reminder set for ' + fireAt.toLocaleTimeString('en-US', { hour:'numeric', minute:'2-digit' }));
+}
+
+function scheduleCustomReminder(reminder) {
+  if (!swRegistration || Notification.permission !== 'granted') return;
+  const sw = swRegistration.active;
+  if (!sw) return;
+
+  const [hh, mm] = reminder.time.split(':').map(Number);
+  const fireAt = new Date(); fireAt.setHours(hh, mm, 0, 0);
+  const delayMs = fireAt - Date.now();
+  if (delayMs <= 0) return;  // already past
+
+  sw.postMessage({
+    type: 'SCHEDULE_CUSTOM',
+    payload: { id: reminder.id, delayMs, title: reminder.title, body: reminder.body }
+  });
+}
+
+function deleteCustomReminder(id) {
+  // Cancel in SW
+  if (swRegistration && swRegistration.active) {
+    swRegistration.active.postMessage({ type: 'CANCEL_CUSTOM', payload: { id } });
+  }
+  // Remove from storage
+  const list = getCustomReminders().filter(r => r.id !== id);
+  saveCustomReminders(list);
+  renderCustomReminderList();
+  showToast('Reminder removed');
+}
+
+function renderCustomReminderList() {
+  const el   = document.getElementById('customReminderList');
+  const list = getCustomReminders();
+
+  // Clean up past reminders
+  const now     = new Date();
+  const current = list.filter(r => {
+    const [hh, mm] = r.time.split(':').map(Number);
+    const t = new Date(); t.setHours(hh, mm, 0, 0);
+    return t > now;
+  });
+  if (current.length !== list.length) saveCustomReminders(current);
+
+  if (!current.length) {
+    el.innerHTML = '<div style="font-size:11px;color:var(--muted)">No custom reminders set.</div>';
+    return;
+  }
+
+  el.innerHTML = current.map(r => {
+    const [hh, mm] = r.time.split(':').map(Number);
+    const t = new Date(); t.setHours(hh, mm, 0, 0);
+    const label = t.toLocaleTimeString('en-US', { hour:'numeric', minute:'2-digit' });
+    return `
+      <div style="display:flex;justify-content:space-between;align-items:center;
+                  background:var(--bg);border:1px solid var(--border);
+                  border-radius:var(--radius-sm);padding:8px 12px;font-size:12px">
+        <div>
+          <span style="color:var(--text)">${r.title}</span>
+          <span style="color:var(--muted);margin-left:8px">@ ${label}</span>
+        </div>
+        <button class="btn btn-danger" onclick="deleteCustomReminder('${r.id}')">✕</button>
+      </div>`;
+  }).join('');
+}
+
+// Call this on app load to reschedule any reminders that were set before
+function restoreCustomReminders() {
+  getCustomReminders().forEach(scheduleCustomReminder);
+}
+// ── CORE: sends schedule messages to the service worker ───
+function scheduleNotifications() {
+  // Can't schedule if no SW or no permission
+  if (!swRegistration || Notification.permission !== 'granted') return;
+
+  const sw = swRegistration.active;
+  if (!sw) return;
+
+  // Cancel all existing scheduled notifications first
+  sw.postMessage({ type: 'CANCEL_ALL' });
+
+  const s = getNotifSettings();
+  const now = new Date();
+
+  // ── 1. MEAL REMINDER ────────────────────────────────────
+  // Fire if no meal logged in the last N hours
+  if (s.mealReminder) {
+    const lastMealTime = parseInt(localStorage.getItem('nutritrack_lastMealTime') || '0');
+    const msSinceLastMeal = Date.now() - lastMealTime;
+    const reminderMs = s.mealReminderHrs * 60 * 60 * 1000;
+
+    // How long until the reminder should fire?
+    const delayMs = Math.max(0, reminderMs - msSinceLastMeal);
+
+    sw.postMessage({
+      type: 'SCHEDULE_REMINDER',
+      payload: {
+        delayMs,
+        tag: 'meal-reminder',
+        title: "Time to eat! 🍽️",
+        body: `You haven't logged a meal in ${s.mealReminderHrs} hours. Keep tracking!`,
+      }
+    });
+  }
+
+  // ── 2. GOAL PROXIMITY ALERT ─────────────────────────────
+  // Fire once when user is within 200 kcal of goal
+  if (s.goalAlert && state.goal) {
+    const remaining = state.goal.calories - state.totals.calories;
+    if (remaining > 0 && remaining <= 200) {
+      // Fire almost immediately (5 seconds delay)
+      sw.postMessage({
+        type: 'SCHEDULE_REMINDER',
+        payload: {
+          delayMs: 5000,
+          tag: 'goal-alert',
+          title: "Almost at your goal! 🎯",
+          body: `Only ${Math.round(remaining)} kcal left. Choose your next meal wisely.`,
+        }
+      });
+    }
+  }
+
+  // ── 3. DAILY SUMMARY ────────────────────────────────────
+  // Fire at the user-specified time (e.g. 9:00 PM)
+  if (s.dailySummary && state.goal) {
+    const [hh, mm] = s.dailySummaryTime.split(':').map(Number);
+    const fireAt = new Date();
+    fireAt.setHours(hh, mm, 0, 0);
+
+    // If that time has already passed today, skip (will fire tomorrow on next reload)
+    if (fireAt > now) {
+      const delayMs = fireAt - now;
+      const consumed = Math.round(state.totals.calories);
+      const goal     = state.goal.calories;
+      const pct      = Math.round((consumed / goal) * 100);
+
+      sw.postMessage({
+        type: 'SCHEDULE_REMINDER',
+        payload: {
+          delayMs,
+          tag: 'daily-summary',
+          title: `Daily Summary 📊`,
+          body: `${consumed} / ${goal} kcal consumed (${pct}%). ${pct >= 80 ? 'Great job today!' : 'Room for more — log remaining meals!'}`,
+        }
+      });
+    }
+  }
+}
+
+// ── Track last meal time for the meal reminder ─────────────
+// We hook into addMeal() — call this after a meal is added
+function recordMealTime() {
+  localStorage.setItem('nutritrack_lastMealTime', Date.now().toString());
+}
+
+// ═══════════════════════════════════════════════════════════
+// PATCH: hook scheduleNotifications into existing addMeal()
+// ═══════════════════════════════════════════════════════════
+
+// We wrap the original addMeal to also record meal time + reschedule
+const _originalAddMeal = addMeal;
+// Override addMeal defined above — after it runs, we call our extras
+// (We do this by patching after the script runs via a flag in init)
+
+// ═══════════════════════════════════════════════════════════
+// BOOT
+// ═══════════════════════════════════════════════════════════
+
+async function initPWA() {
+  await registerServiceWorker();
+  setTimeout(() => {
+    scheduleNotifications();
+    scheduleWaterReminders();
+    restoreCustomReminders();
+  }, 1500);
+}
+// Run on page load
 init();
+initPWA();
