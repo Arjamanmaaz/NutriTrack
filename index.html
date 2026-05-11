@@ -1,583 +1,791 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>NutriTrack — Daily Calorie & Macro Tracker</title>
-<!-- PWA: link to manifest -->
-<link rel="manifest" href="./manifest.json">
-<!-- iOS PWA support (Safari doesn't read manifest for these) -->
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="NutriTrack">
-<meta name="theme-color" content="#c8f05a">
-<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Mono:wght@300;400;500&display=swap" rel="stylesheet">
-<style>
-  :root {
-    --bg: #0e0f11;
-    --surface: #16181c;
-    --surface2: #1e2126;
-    --border: #2a2d35;
-    --text: #f0f0ee;
-    --muted: #6b7280;
-    --accent: #c8f05a;
-    --accent2: #5af0c8;
-    --accent3: #f05a8a;
-    --accent4: #f0b85a;
-    --protein-c: #5af0c8;
-    --carbs-c: #f0b85a;
-    --fats-c: #f05a8a;
-    --cal-c: #c8f05a;
-    --radius: 16px;
-    --radius-sm: 10px;
-  }
-
-  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-
-  body {
-    font-family: 'DM Mono', monospace;
-    background: var(--bg);
-    color: var(--text);
-    min-height: 100vh;
-    overflow-x: hidden;
-  }
-
-  body::before {
-    content: '';
-    position: fixed;
-    inset: 0;
-    background-image:
-      linear-gradient(rgba(200,240,90,0.03) 1px, transparent 1px),
-      linear-gradient(90deg, rgba(200,240,90,0.03) 1px, transparent 1px);
-    background-size: 40px 40px;
-    pointer-events: none;
-    z-index: 0;
-  }
-
-  .app-wrapper {
-    position: relative;
-    z-index: 1;
-    max-width: 900px;
-    margin: 0 auto;
-    padding: 24px 16px 60px;
-  }
-
-  header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin-bottom: 36px;
-    padding-bottom: 20px;
-    border-bottom: 1px solid var(--border);
-  }
-
-  .logo {
-    font-family: 'Syne', sans-serif;
-    font-size: 22px;
-    font-weight: 800;
-    letter-spacing: -0.5px;
-  }
-
-  .logo span { color: var(--accent); }
-
-  .date-badge {
-    font-size: 11px;
-    color: var(--muted);
-    background: var(--surface);
-    border: 1px solid var(--border);
-    padding: 6px 12px;
-    border-radius: 99px;
-    letter-spacing: 0.5px;
-  }
-
-  #goal-setup {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    padding: 28px;
-    margin-bottom: 24px;
-    animation: fadeIn 0.4s ease;
-  }
-
-  #goal-setup.hidden { display: none; }
-
-  .section-label {
-    font-family: 'Syne', sans-serif;
-    font-size: 11px;
-    font-weight: 700;
-    letter-spacing: 2px;
-    color: var(--accent);
-    text-transform: uppercase;
-    margin-bottom: 16px;
-  }
-
-  .goal-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
-    gap: 12px;
-    margin-bottom: 16px;
-  }
-
-  .input-group {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-  }
-
-  .input-group label {
-    font-size: 10px;
-    color: var(--muted);
-    letter-spacing: 1px;
-    text-transform: uppercase;
-  }
-
-  input[type="number"], input[type="text"], select {
-    background: var(--bg);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    color: var(--text);
-    font-family: 'DM Mono', monospace;
-    font-size: 14px;
-    padding: 10px 14px;
-    width: 100%;
-    outline: none;
-    transition: border-color 0.2s;
-  }
-
-  input:focus, select:focus { border-color: var(--accent); }
-  select option { background: var(--bg); }
-
-  .btn {
-    font-family: 'Syne', sans-serif;
-    font-weight: 700;
-    font-size: 13px;
-    letter-spacing: 0.5px;
-    padding: 10px 22px;
-    border: none;
-    border-radius: var(--radius-sm);
-    cursor: pointer;
-    transition: all 0.15s;
-  }
-
-  .btn-primary { background: var(--accent); color: #0e0f11; }
-  .btn-primary:hover { background: #d4f56a; transform: translateY(-1px); }
-
-  .btn-ghost {
-    background: transparent;
-    color: var(--muted);
-    border: 1px solid var(--border);
-  }
-
-  .btn-ghost:hover { border-color: var(--muted); color: var(--text); }
-
-  .btn-danger {
-    background: transparent;
-    color: var(--accent3);
-    border: 1px solid transparent;
-    padding: 4px 8px;
-    font-size: 11px;
-  }
-
-  .btn-danger:hover { border-color: var(--accent3); }
-
-  .btn-edit {
-    background: transparent;
-    color: var(--muted);
-    border: 1px solid transparent;
-    padding: 4px 8px;
-    font-size: 11px;
-  }
-
-  .btn-edit:hover { border-color: var(--border); color: var(--text); }
-
-  #dashboard {
-    display: grid;
-    gap: 16px;
-    margin-bottom: 24px;
-  }
-
-  #dashboard.hidden { display: none; }
-
-  .cal-card {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    padding: 28px;
-    position: relative;
-    overflow: hidden;
-  }
-
-  .cal-card::after {
-    content: '';
-    position: absolute;
-    top: -40px; right: -40px;
-    width: 180px; height: 180px;
-    background: radial-gradient(circle, rgba(200,240,90,0.08) 0%, transparent 70%);
-    pointer-events: none;
-  }
-
-  .cal-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: flex-start;
-    margin-bottom: 20px;
-  }
-
-  .cal-consumed {
-    font-family: 'Syne', sans-serif;
-    font-size: 48px;
-    font-weight: 800;
-    line-height: 1;
-    color: var(--accent);
-  }
-
-  .cal-goal-text { font-size: 12px; color: var(--muted); margin-top: 4px; }
-
-  .cal-remaining-badge {
-    font-size: 13px;
-    font-weight: 500;
-    padding: 8px 16px;
-    border-radius: 99px;
-    border: 1px solid var(--border);
-  }
-
-  .cal-remaining-badge.over { color: var(--accent3); border-color: var(--accent3); }
-  .cal-remaining-badge.under { color: var(--accent); border-color: rgba(200,240,90,0.3); }
-
-  .progress-wrap {
-    position: relative;
-    height: 8px;
-    background: var(--bg);
-    border-radius: 99px;
-    overflow: hidden;
-  }
-
-  .progress-fill {
-    height: 100%;
-    border-radius: 99px;
-    background: var(--accent);
-    transition: width 0.5s cubic-bezier(.4,0,.2,1);
-    max-width: 100%;
-  }
-
-  .progress-fill.over { background: var(--accent3); }
-
-  .macro-row {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 12px;
-  }
-
-  .macro-card {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    padding: 20px;
-    position: relative;
-    overflow: hidden;
-  }
-
-  .macro-card::before {
-    content: '';
-    position: absolute;
-    bottom: 0; left: 0; right: 0;
-    height: 3px;
-    border-radius: 0 0 var(--radius) var(--radius);
-  }
-
-  .macro-card.protein::before { background: var(--protein-c); }
-  .macro-card.carbs::before   { background: var(--carbs-c); }
-  .macro-card.fats::before    { background: var(--fats-c); }
-
-  .macro-name {
-    font-size: 10px;
-    letter-spacing: 1.5px;
-    text-transform: uppercase;
-    margin-bottom: 8px;
-  }
-
-  .macro-card.protein .macro-name { color: var(--protein-c); }
-  .macro-card.carbs   .macro-name { color: var(--carbs-c); }
-  .macro-card.fats    .macro-name { color: var(--fats-c); }
-
-  .macro-value {
-    font-family: 'Syne', sans-serif;
-    font-size: 26px;
-    font-weight: 700;
-    line-height: 1;
-    margin-bottom: 4px;
-  }
-
-  .macro-sub { font-size: 11px; color: var(--muted); }
-
-  .macro-progress-wrap {
-    margin-top: 10px;
-    height: 4px;
-    background: var(--bg);
-    border-radius: 99px;
-    overflow: hidden;
-  }
-
-  .macro-progress-fill {
-    height: 100%;
-    border-radius: 99px;
-    transition: width 0.5s cubic-bezier(.4,0,.2,1);
-    max-width: 100%;
-  }
-
-  .macro-card.protein .macro-progress-fill { background: var(--protein-c); }
-  .macro-card.carbs   .macro-progress-fill { background: var(--carbs-c); }
-  .macro-card.fats    .macro-progress-fill { background: var(--fats-c); }
-
-  .bottom-row {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 16px;
-  }
-
-  .chart-card, .suggest-card {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    padding: 24px;
-  }
-
-  .chart-canvas-wrap {
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    margin-top: 16px;
-  }
-
-  canvas#macroChart { max-width: 180px; max-height: 180px; }
-
-  .chart-legend {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    margin-top: 16px;
-  }
-
-  .legend-item {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    font-size: 12px;
-  }
-
-  .legend-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
-  .legend-label { color: var(--muted); flex: 1; }
-  .legend-val { font-weight: 500; }
-
-  .suggest-list {
-    margin-top: 12px;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-  }
-
-  .suggest-item {
-    background: var(--surface2);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    padding: 10px 12px;
-    font-size: 12px;
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    cursor: pointer;
-    transition: border-color 0.15s;
-  }
-
-  .suggest-item:hover { border-color: var(--accent); }
-  .suggest-macro { font-size: 10px; color: var(--muted); }
-
-  #add-meal-section {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    padding: 28px;
-    margin-bottom: 24px;
-  }
-
-  .meal-form-row {
-    display: grid;
-    grid-template-columns: 2fr 1fr auto;
-    gap: 10px;
-    align-items: flex-end;
-  }
-
-  .food-preview {
-    background: var(--surface2);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    padding: 12px 14px;
-    margin-top: 12px;
-    font-size: 12px;
-    display: none;
-  }
-
-  .food-preview.active { display: flex; gap: 24px; flex-wrap: wrap; }
-  .prev-stat span { color: var(--accent); font-weight: 500; }
-
-  #meals-section {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    padding: 28px;
-  }
-
-  .meals-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin-bottom: 16px;
-  }
-
-  #meals-list { display: flex; flex-direction: column; gap: 8px; }
-
-  .meal-item {
-    background: var(--surface2);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    padding: 14px 16px;
-    display: grid;
-    grid-template-columns: 1fr auto;
-    align-items: center;
-    gap: 12px;
-    animation: slideIn 0.25s ease;
-  }
-
-  .meal-name {
-    font-family: 'Syne', sans-serif;
-    font-weight: 600;
-    font-size: 14px;
-    margin-bottom: 3px;
-  }
-
-  .meal-macros {
-    font-size: 11px;
-    color: var(--muted);
-    display: flex;
-    gap: 10px;
-    flex-wrap: wrap;
-  }
-
-  .meal-macros .m-cal { color: var(--cal-c); }
-  .meal-macros .m-p   { color: var(--protein-c); }
-  .meal-macros .m-c   { color: var(--carbs-c); }
-  .meal-macros .m-f   { color: var(--fats-c); }
-
-  .meal-actions { display: flex; gap: 4px; }
-
-  .empty-state {
-    text-align: center;
-    padding: 40px;
-    color: var(--muted);
-    font-size: 13px;
-  }
-
-  .empty-state .empty-icon { font-size: 36px; margin-bottom: 12px; display: block; }
-
-  .goal-edit-bar { display: flex; justify-content: flex-end; margin-bottom: 12px; }
-
-  .modal-overlay {
-    position: fixed;
-    inset: 0;
-    background: rgba(0,0,0,0.7);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    z-index: 100;
-    animation: fadeIn 0.2s ease;
-  }
-
-  .modal-overlay.hidden { display: none; }
-
-  .modal {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    padding: 28px;
-    width: 90%;
-    max-width: 400px;
-    animation: slideUp 0.25s ease;
-  }
-
-  .modal-title {
-    font-family: 'Syne', sans-serif;
-    font-size: 16px;
-    font-weight: 700;
-    margin-bottom: 20px;
-  }
-
-  .modal-actions {
-    display: flex;
-    gap: 10px;
-    justify-content: flex-end;
-    margin-top: 20px;
-  }
-
-  #toast {
-    position: fixed;
-    bottom: 24px;
-    left: 50%;
-    transform: translateX(-50%) translateY(80px);
-    background: var(--surface2);
-    border: 1px solid var(--border);
-    border-radius: 99px;
-    padding: 10px 20px;
-    font-size: 13px;
-    z-index: 200;
-    transition: transform 0.3s ease;
-    white-space: nowrap;
-  }
-
-  #toast.show { transform: translateX(-50%) translateY(0); }
-
-  @keyframes fadeIn  { from { opacity: 0; } to { opacity: 1; } }
-  @keyframes slideIn { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: translateY(0); } }
-  @keyframes slideUp { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
-
-  @media (max-width: 600px) {
-    .macro-row { grid-template-columns: 1fr 1fr; }
-    .bottom-row { grid-template-columns: 1fr; }
-    .meal-form-row { grid-template-columns: 1fr 1fr; }
-    .meal-form-row .btn-primary { grid-column: 1 / -1; }
-    .cal-consumed { font-size: 36px; }
-    .macro-value  { font-size: 20px; }
-  }
-
-  @media (max-width: 400px) {
-    .macro-row { grid-template-columns: 1fr; }
-  }
-</style>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NutriTrack — Daily Calorie & Macro Tracker</title>
+    <!-- PWA: link to manifest -->
+    <link rel="manifest" href="./manifest.json">
+    <!-- iOS PWA support (Safari doesn't read manifest for these) -->
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="NutriTrack">
+    <meta name="theme-color" content="#c8f05a">
+    <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Mono:wght@300;400;500&display=swap" rel="stylesheet">
+    <style>
+         :root {
+            --bg: #0e0f11;
+            --surface: #16181c;
+            --surface2: #1e2126;
+            --border: #2a2d35;
+            --text: #f0f0ee;
+            --muted: #6b7280;
+            --accent: #c8f05a;
+            --accent2: #5af0c8;
+            --accent3: #f05a8a;
+            --accent4: #f0b85a;
+            --protein-c: #5af0c8;
+            --carbs-c: #f0b85a;
+            --fats-c: #f05a8a;
+            --cal-c: #c8f05a;
+            --radius: 16px;
+            --radius-sm: 10px;
+        }
+        
+        *,
+        *::before,
+        *::after {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+        
+        body {
+            font-family: 'DM Mono', monospace;
+            background: var(--bg);
+            color: var(--text);
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+        
+        body::before {
+            content: '';
+            position: fixed;
+            inset: 0;
+            background-image: linear-gradient(rgba(200, 240, 90, 0.03) 1px, transparent 1px), linear-gradient(90deg, rgba(200, 240, 90, 0.03) 1px, transparent 1px);
+            background-size: 40px 40px;
+            pointer-events: none;
+            z-index: 0;
+        }
+        
+        .app-wrapper {
+            position: relative;
+            z-index: 1;
+            max-width: 900px;
+            margin: 0 auto;
+            padding: 24px 16px 60px;
+        }
+        
+        header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 36px;
+            padding-bottom: 20px;
+            border-bottom: 1px solid var(--border);
+        }
+        
+        .logo {
+            font-family: 'Syne', sans-serif;
+            font-size: 22px;
+            font-weight: 800;
+            letter-spacing: -0.5px;
+        }
+        
+        .logo span {
+            color: var(--accent);
+        }
+        
+        .date-badge {
+            font-size: 11px;
+            color: var(--muted);
+            background: var(--surface);
+            border: 1px solid var(--border);
+            padding: 6px 12px;
+            border-radius: 99px;
+            letter-spacing: 0.5px;
+        }
+        
+        #goal-setup {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            padding: 28px;
+            margin-bottom: 24px;
+            animation: fadeIn 0.4s ease;
+        }
+        
+        #goal-setup.hidden {
+            display: none;
+        }
+        
+        .section-label {
+            font-family: 'Syne', sans-serif;
+            font-size: 11px;
+            font-weight: 700;
+            letter-spacing: 2px;
+            color: var(--accent);
+            text-transform: uppercase;
+            margin-bottom: 16px;
+        }
+        
+        .goal-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+            gap: 12px;
+            margin-bottom: 16px;
+        }
+        
+        .input-group {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+        
+        .input-group label {
+            font-size: 10px;
+            color: var(--muted);
+            letter-spacing: 1px;
+            text-transform: uppercase;
+        }
+        
+        input[type="number"],
+        input[type="text"],
+        select,
+        input[type="time"] {
+            background: var(--bg);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-sm);
+            color: var(--text);
+            font-family: 'DM Mono', monospace;
+            font-size: 14px;
+            padding: 10px 14px;
+            width: 100%;
+            outline: none;
+            transition: border-color 0.2s;
+        }
+        
+        input:focus,
+        select:focus {
+            border-color: var(--accent);
+        }
+        
+        select option {
+            background: var(--bg);
+        }
+        
+        .btn {
+            font-family: 'Syne', sans-serif;
+            font-weight: 700;
+            font-size: 13px;
+            letter-spacing: 0.5px;
+            padding: 10px 22px;
+            border: none;
+            border-radius: var(--radius-sm);
+            cursor: pointer;
+            transition: all 0.15s;
+        }
+        
+        .btn-primary {
+            background: var(--accent);
+            color: #0e0f11;
+        }
+        
+        .btn-primary:hover {
+            background: #d4f56a;
+            transform: translateY(-1px);
+        }
+        
+        .btn-ghost {
+            background: transparent;
+            color: var(--muted);
+            border: 1px solid var(--border);
+        }
+        
+        .btn-ghost:hover {
+            border-color: var(--muted);
+            color: var(--text);
+        }
+        
+        .btn-danger {
+            background: transparent;
+            color: var(--accent3);
+            border: 1px solid transparent;
+            padding: 4px 8px;
+            font-size: 11px;
+        }
+        
+        .btn-danger:hover {
+            border-color: var(--accent3);
+        }
+        
+        .btn-edit {
+            background: transparent;
+            color: var(--muted);
+            border: 1px solid transparent;
+            padding: 4px 8px;
+            font-size: 11px;
+        }
+        
+        .btn-edit:hover {
+            border-color: var(--border);
+            color: var(--text);
+        }
+        
+        #dashboard {
+            display: grid;
+            gap: 16px;
+            margin-bottom: 24px;
+        }
+        
+        #dashboard.hidden {
+            display: none;
+        }
+        
+        .cal-card {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            padding: 28px;
+            position: relative;
+            overflow: hidden;
+        }
+        
+        .cal-card::after {
+            content: '';
+            position: absolute;
+            top: -40px;
+            right: -40px;
+            width: 180px;
+            height: 180px;
+            background: radial-gradient(circle, rgba(200, 240, 90, 0.08) 0%, transparent 70%);
+            pointer-events: none;
+        }
+        
+        .cal-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            margin-bottom: 20px;
+        }
+        
+        .cal-consumed {
+            font-family: 'Syne', sans-serif;
+            font-size: 48px;
+            font-weight: 800;
+            line-height: 1;
+            color: var(--accent);
+        }
+        
+        .cal-goal-text {
+            font-size: 12px;
+            color: var(--muted);
+            margin-top: 4px;
+        }
+        
+        .cal-remaining-badge {
+            font-size: 13px;
+            font-weight: 500;
+            padding: 8px 16px;
+            border-radius: 99px;
+            border: 1px solid var(--border);
+        }
+        
+        .cal-remaining-badge.over {
+            color: var(--accent3);
+            border-color: var(--accent3);
+        }
+        
+        .cal-remaining-badge.under {
+            color: var(--accent);
+            border-color: rgba(200, 240, 90, 0.3);
+        }
+        
+        .progress-wrap {
+            position: relative;
+            height: 8px;
+            background: var(--bg);
+            border-radius: 99px;
+            overflow: hidden;
+        }
+        
+        .progress-fill {
+            height: 100%;
+            border-radius: 99px;
+            background: var(--accent);
+            transition: width 0.5s cubic-bezier(.4, 0, .2, 1);
+            max-width: 100%;
+        }
+        
+        .progress-fill.over {
+            background: var(--accent3);
+        }
+        
+        .macro-row {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 12px;
+        }
+        
+        .macro-card {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            padding: 20px;
+            position: relative;
+            overflow: hidden;
+        }
+        
+        .macro-card::before {
+            content: '';
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            height: 3px;
+            border-radius: 0 0 var(--radius) var(--radius);
+        }
+        
+        .macro-card.protein::before {
+            background: var(--protein-c);
+        }
+        
+        .macro-card.carbs::before {
+            background: var(--carbs-c);
+        }
+        
+        .macro-card.fats::before {
+            background: var(--fats-c);
+        }
+        
+        .macro-name {
+            font-size: 10px;
+            letter-spacing: 1.5px;
+            text-transform: uppercase;
+            margin-bottom: 8px;
+        }
+        
+        .macro-card.protein .macro-name {
+            color: var(--protein-c);
+        }
+        
+        .macro-card.carbs .macro-name {
+            color: var(--carbs-c);
+        }
+        
+        .macro-card.fats .macro-name {
+            color: var(--fats-c);
+        }
+        
+        .macro-value {
+            font-family: 'Syne', sans-serif;
+            font-size: 26px;
+            font-weight: 700;
+            line-height: 1;
+            margin-bottom: 4px;
+        }
+        
+        .macro-sub {
+            font-size: 11px;
+            color: var(--muted);
+        }
+        
+        .macro-progress-wrap {
+            margin-top: 10px;
+            height: 4px;
+            background: var(--bg);
+            border-radius: 99px;
+            overflow: hidden;
+        }
+        
+        .macro-progress-fill {
+            height: 100%;
+            border-radius: 99px;
+            transition: width 0.5s cubic-bezier(.4, 0, .2, 1);
+            max-width: 100%;
+        }
+        
+        .macro-card.protein .macro-progress-fill {
+            background: var(--protein-c);
+        }
+        
+        .macro-card.carbs .macro-progress-fill {
+            background: var(--carbs-c);
+        }
+        
+        .macro-card.fats .macro-progress-fill {
+            background: var(--fats-c);
+        }
+        
+        .bottom-row {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 16px;
+        }
+        
+        .chart-card,
+        .suggest-card {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            padding: 24px;
+        }
+        
+        .chart-canvas-wrap {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            margin-top: 16px;
+        }
+        
+        canvas#macroChart {
+            max-width: 180px;
+            max-height: 180px;
+        }
+        
+        .chart-legend {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            margin-top: 16px;
+        }
+        
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 12px;
+        }
+        
+        .legend-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            flex-shrink: 0;
+        }
+        
+        .legend-label {
+            color: var(--muted);
+            flex: 1;
+        }
+        
+        .legend-val {
+            font-weight: 500;
+        }
+        
+        .suggest-list {
+            margin-top: 12px;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+        
+        .suggest-item {
+            background: var(--surface2);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-sm);
+            padding: 10px 12px;
+            font-size: 12px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            cursor: pointer;
+            transition: border-color 0.15s;
+        }
+        
+        .suggest-item:hover {
+            border-color: var(--accent);
+        }
+        
+        .suggest-macro {
+            font-size: 10px;
+            color: var(--muted);
+        }
+        
+        #add-meal-section {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            padding: 28px;
+            margin-bottom: 24px;
+        }
+        
+        .meal-form-row {
+            display: grid;
+            grid-template-columns: 2fr 1fr auto;
+            gap: 10px;
+            align-items: flex-end;
+        }
+        
+        .food-preview {
+            background: var(--surface2);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-sm);
+            padding: 12px 14px;
+            margin-top: 12px;
+            font-size: 12px;
+            display: none;
+        }
+        
+        .food-preview.active {
+            display: flex;
+            gap: 24px;
+            flex-wrap: wrap;
+        }
+        
+        .prev-stat span {
+            color: var(--accent);
+            font-weight: 500;
+        }
+        
+        #meals-section {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            padding: 28px;
+        }
+        
+        .meals-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 16px;
+        }
+        
+        #meals-list {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+        
+        .meal-item {
+            background: var(--surface2);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-sm);
+            padding: 14px 16px;
+            display: grid;
+            grid-template-columns: 1fr auto;
+            align-items: center;
+            gap: 12px;
+            animation: slideIn 0.25s ease;
+        }
+        
+        .meal-name {
+            font-family: 'Syne', sans-serif;
+            font-weight: 600;
+            font-size: 14px;
+            margin-bottom: 3px;
+        }
+        
+        .meal-macros {
+            font-size: 11px;
+            color: var(--muted);
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+        
+        .meal-macros .m-cal {
+            color: var(--cal-c);
+        }
+        
+        .meal-macros .m-p {
+            color: var(--protein-c);
+        }
+        
+        .meal-macros .m-c {
+            color: var(--carbs-c);
+        }
+        
+        .meal-macros .m-f {
+            color: var(--fats-c);
+        }
+        
+        .meal-actions {
+            display: flex;
+            gap: 4px;
+        }
+        
+        .empty-state {
+            text-align: center;
+            padding: 40px;
+            color: var(--muted);
+            font-size: 13px;
+        }
+        
+        .empty-state .empty-icon {
+            font-size: 36px;
+            margin-bottom: 12px;
+            display: block;
+        }
+        
+        .goal-edit-bar {
+            display: flex;
+            justify-content: flex-end;
+            margin-bottom: 12px;
+        }
+        
+        .modal-overlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.7);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 100;
+            animation: fadeIn 0.2s ease;
+        }
+        
+        .modal-overlay.hidden {
+            display: none;
+        }
+        
+        .modal {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            padding: 28px;
+            width: 90%;
+            max-width: 460px;
+            animation: slideUp 0.25s ease;
+            max-height: 85vh;
+            overflow-y: auto;
+        }
+        /* Custom scrollbar for modal */
+        
+        .modal::-webkit-scrollbar {
+            width: 6px;
+        }
+        
+        .modal::-webkit-scrollbar-track {
+            background: var(--bg);
+            border-radius: 10px;
+        }
+        
+        .modal::-webkit-scrollbar-thumb {
+            background: var(--accent);
+            border-radius: 10px;
+        }
+        
+        .modal-title {
+            font-family: 'Syne', sans-serif;
+            font-size: 16px;
+            font-weight: 700;
+            margin-bottom: 20px;
+            position: sticky;
+            top: 0;
+            background: var(--surface);
+            padding-bottom: 10px;
+            z-index: 10;
+        }
+        
+        .modal-actions {
+            display: flex;
+            gap: 10px;
+            justify-content: flex-end;
+            margin-top: 20px;
+            position: sticky;
+            bottom: 0;
+            background: var(--surface);
+            padding-top: 10px;
+            z-index: 10;
+        }
+        
+        #toast {
+            position: fixed;
+            bottom: 24px;
+            left: 50%;
+            transform: translateX(-50%) translateY(80px);
+            background: var(--surface2);
+            border: 1px solid var(--border);
+            border-radius: 99px;
+            padding: 10px 20px;
+            font-size: 13px;
+            z-index: 200;
+            transition: transform 0.3s ease;
+            white-space: nowrap;
+        }
+        
+        #toast.show {
+            transform: translateX(-50%) translateY(0);
+        }
+        
+        @keyframes fadeIn {
+            from {
+                opacity: 0;
+            }
+            to {
+                opacity: 1;
+            }
+        }
+        
+        @keyframes slideIn {
+            from {
+                opacity: 0;
+                transform: translateY(-8px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+        
+        @keyframes slideUp {
+            from {
+                opacity: 0;
+                transform: translateY(20px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+        
+        @media (max-width: 600px) {
+            .macro-row {
+                grid-template-columns: 1fr 1fr;
+            }
+            .bottom-row {
+                grid-template-columns: 1fr;
+            }
+            .meal-form-row {
+                grid-template-columns: 1fr 1fr;
+            }
+            .meal-form-row .btn-primary {
+                grid-column: 1 / -1;
+            }
+            .cal-consumed {
+                font-size: 36px;
+            }
+            .macro-value {
+                font-size: 20px;
+            }
+        }
+        
+        @media (max-width: 400px) {
+            .macro-row {
+                grid-template-columns: 1fr;
+            }
+        }
+    </style>
 </head>
+
 <body>
 
-<div class="app-wrapper">
+    <div class="app-wrapper">
 
-  <header>
-    <div class="logo">Nutri<span>Track</span></div>
-    <div style="display:flex;gap:10px;align-items:center">
-      <button class="btn btn-ghost" id="notifBtn" style="font-size:11px;padding:6px 14px;" onclick="openNotifPanel()">🔔 Notifications</button>
-      <div class="date-badge" id="dateBadge"></div>
-    </div>
-  </header>
+        <header>
+            <div class="logo">Nutri<span>Track</span></div>
+            <div style="display:flex;gap:10px;align-items:center">
+                <button class="btn btn-ghost" id="notifBtn" style="font-size:11px;padding:6px 14px;" onclick="openNotifPanel()">🔔 Notifications</button>
+                <div class="date-badge" id="dateBadge"></div>
+            </div>
+        </header>
 
-  <!-- NOTIFICATION SETTINGS PANEL -->
-  <div class="modal-overlay hidden" id="notifModal">
-    <div class="modal" style="max-width:460px">
-      <div class="modal-title">🔔 Notification Settings</div>
+        <!-- NOTIFICATION SETTINGS PANEL -->
+        <div class="modal-overlay hidden" id="notifModal">
+            <div class="modal">
+                <div class="modal-title">🔔 Notification Settings</div>
 
-      <div id="notifPermStatus" style="font-size:12px;color:var(--muted);margin-bottom:16px;padding:10px 14px;background:var(--bg);border-radius:var(--radius-sm);border:1px solid var(--border)">
-        Checking permission...
-      </div>
+                <div id="notifPermStatus" style="font-size:12px;color:var(--muted);margin-bottom:16px;padding:10px 14px;background:var(--bg);border-radius:var(--radius-sm);border:1px solid var(--border)">
+                    Checking permission...
+                </div>
 
-      <div id="notifControls">
-        <div style="display:flex;flex-direction:column;gap:14px">
+                <div id="notifControls">
+                    <div style="display:flex;flex-direction:column;gap:14px">
 
-          <label style="display:flex;justify-content:space-between;align-items:center;cursor:pointer">
+                        <label style="display:flex;justify-content:space-between;align-items:center;cursor:pointer">
             <div>
               <div style="font-size:13px;font-weight:500">Meal reminders</div>
               <div style="font-size:11px;color:var(--muted);margin-top:2px">Notify if no meal logged in N hours</div>
@@ -585,12 +793,12 @@
             <input type="checkbox" id="toggleMealReminder" onchange="saveNotifSettings()" style="width:auto;accent-color:var(--accent)">
           </label>
 
-          <div class="input-group" id="mealReminderHrsWrap" style="display:none">
-            <label>Remind after (hours)</label>
-            <input type="number" id="mealReminderHrs" value="4" min="1" max="12" onchange="saveNotifSettings()">
-          </div>
+                        <div class="input-group" id="mealReminderHrsWrap" style="display:none">
+                            <label>Remind after (hours)</label>
+                            <input type="number" id="mealReminderHrs" value="4" min="1" max="12" onchange="saveNotifSettings()">
+                        </div>
 
-          <label style="display:flex;justify-content:space-between;align-items:center;cursor:pointer">
+                        <label style="display:flex;justify-content:space-between;align-items:center;cursor:pointer">
             <div>
               <div style="font-size:13px;font-weight:500">Goal proximity alert</div>
               <div style="font-size:11px;color:var(--muted);margin-top:2px">Notify when within 200 kcal of goal</div>
@@ -598,7 +806,7 @@
             <input type="checkbox" id="toggleGoalAlert" onchange="saveNotifSettings()" style="width:auto;accent-color:var(--accent)">
           </label>
 
-          <label style="display:flex;justify-content:space-between;align-items:center;cursor:pointer">
+                        <label style="display:flex;justify-content:space-between;align-items:center;cursor:pointer">
             <div>
               <div style="font-size:13px;font-weight:500">Daily summary</div>
               <div style="font-size:11px;color:var(--muted);margin-top:2px">End-of-day recap notification</div>
@@ -606,48 +814,46 @@
             <input type="checkbox" id="toggleDailySummary" onchange="saveNotifSettings()" style="width:auto;accent-color:var(--accent)">
           </label>
 
-          <div class="input-group" id="dailySummaryTimeWrap" style="display:none">
-            <label>Summary time</label>
-            <input type="time" id="dailySummaryTime" value="21:00" onchange="saveNotifSettings()"
-              style="background:var(--bg);border:1px solid var(--border);border-radius:var(--radius-sm);color:var(--text);font-family:'DM Mono',monospace;font-size:14px;padding:10px 14px;width:100%;outline:none">
-          </div>
+                        <div class="input-group" id="dailySummaryTimeWrap" style="display:none">
+                            <label>Summary time</label>
+                            <input type="time" id="dailySummaryTime" value="21:00" onchange="saveNotifSettings()" style="background:var(--bg);border:1px solid var(--border);border-radius:var(--radius-sm);color:var(--text);font-family:'DM Mono',monospace;font-size:14px;padding:10px 14px;width:100%;outline:none">
+                        </div>
 
-          <!-- CUSTOM REMINDERS -->
-<div style="height:1px;background:var(--border);margin:4px 0"></div>
+                        <!-- CUSTOM REMINDERS -->
+                        <div style="height:1px;background:var(--border);margin:4px 0"></div>
 
-<div>
-  <div style="font-size:13px;font-weight:500;margin-bottom:4px">⏰ Custom Reminders</div>
-  <div style="font-size:11px;color:var(--muted);margin-bottom:12px">One-off reminders at a time you choose</div>
+                        <div>
+                            <div style="font-size:13px;font-weight:500;margin-bottom:4px">⏰ Custom Reminders</div>
+                            <div style="font-size:11px;color:var(--muted);margin-bottom:12px">One-off reminders at a time you choose</div>
 
-  <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px">
-    <div class="input-group">
-      <label>Title</label>
-      <input type="text" id="customTitle" placeholder="e.g. Take vitamins">
-    </div>
-    <div class="input-group">
-      <label>Time</label>
-      <input type="time" id="customTime"
-        style="background:var(--bg);border:1px solid var(--border);border-radius:var(--radius-sm);
-               color:var(--text);font-family:'DM Mono',monospace;font-size:14px;
-               padding:10px 14px;width:100%;outline:none">
-    </div>
-  </div>
-  <div class="input-group" style="margin-bottom:10px">
-    <label>Message (optional)</label>
-    <input type="text" id="customBody" placeholder="e.g. Don't forget your omega-3!">
-  </div>
-  <button class="btn btn-ghost" style="width:100%;font-size:12px" onclick="addCustomReminder()">
-    + Add Reminder
-  </button>
+                            <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px">
+                                <div class="input-group">
+                                    <label>Title</label>
+                                    <input type="text" id="customTitle" placeholder="e.g. Take vitamins">
+                                </div>
+                                <div class="input-group">
+                                    <label>Time</label>
+                                    <input type="time" id="customTime" style="background:var(--bg);border:1px solid var(--border);border-radius:var(--radius-sm);
+                         color:var(--text);font-family:'DM Mono',monospace;font-size:14px;
+                         padding:10px 14px;width:100%;outline:none">
+                                </div>
+                            </div>
+                            <div class="input-group" style="margin-bottom:10px">
+                                <label>Message (optional)</label>
+                                <input type="text" id="customBody" placeholder="e.g. Don't forget your omega-3!">
+                            </div>
+                            <button class="btn btn-ghost" style="width:100%;font-size:12px" onclick="addCustomReminder()">
+              + Add Reminder
+            </button>
 
-  <!-- list of scheduled custom reminders -->
-  <div id="customReminderList" style="margin-top:12px;display:flex;flex-direction:column;gap:6px"></div>
-</div>
+                            <!-- list of scheduled custom reminders -->
+                            <div id="customReminderList" style="margin-top:12px;display:flex;flex-direction:column;gap:6px"></div>
+                        </div>
 
-           <!-- WATER REMINDER -->
-          <div style="height:1px;background:var(--border);margin:4px 0"></div>
+                        <!-- WATER REMINDER -->
+                        <div style="height:1px;background:var(--border);margin:4px 0"></div>
 
-          <label style="display:flex;justify-content:space-between;align-items:center;cursor:pointer">
+                        <label style="display:flex;justify-content:space-between;align-items:center;cursor:pointer">
             <div>
               <div style="font-size:13px;font-weight:500">💧 Water reminders</div>
               <div style="font-size:11px;color:var(--muted);margin-top:2px">Scheduled nudges throughout the day</div>
@@ -655,212 +861,210 @@
             <input type="checkbox" id="toggleWater" onchange="saveNotifSettings()" style="width:auto;accent-color:var(--accent)">
           </label>
 
-          <div id="waterOptionsWrap" style="display:none;flex-direction:column;gap:12px">
+                        <div id="waterOptionsWrap" style="display:none;flex-direction:column;gap:12px">
+                            <div class="input-group">
+                                <label>Remind every (hours)</label>
+                                <input type="number" id="waterIntervalHrs" value="2" min="1" max="4" onchange="saveNotifSettings()">
+                            </div>
+                            <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+                                <div class="input-group">
+                                    <label>Wake-up time</label>
+                                    <input type="time" id="waterStart" value="08:00" onchange="saveNotifSettings()" style="background:var(--bg);border:1px solid var(--border);border-radius:var(--radius-sm);color:var(--text);font-family:'DM Mono',monospace;font-size:14px;padding:10px 14px;width:100%;outline:none">
+                                </div>
+                                <div class="input-group">
+                                    <label>Sleep time</label>
+                                    <input type="time" id="waterEnd" value="22:00" onchange="saveNotifSettings()" style="background:var(--bg);border:1px solid var(--border);border-radius:var(--radius-sm);color:var(--text);font-family:'DM Mono',monospace;font-size:14px;padding:10px 14px;width:100%;outline:none">
+                                </div>
+                            </div>
+                            <div id="waterSlotsPreview" style="font-size:11px;color:var(--muted);background:var(--bg);padding:10px 12px;border-radius:var(--radius-sm);border:1px solid var(--border);line-height:1.8"></div>
+                        </div>
+
+                    </div>
+                </div>
+
+                <div class="modal-actions">
+                    <button class="btn btn-ghost" onclick="closeNotifModal()">Close</button>
+                    <button class="btn btn-primary" id="notifRequestBtn" onclick="requestNotifPermission()" style="display:none">Enable Notifications</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- GOAL SETUP -->
+        <div id="goal-setup">
+            <div class="section-label">Set Your Daily Goals</div>
+            <div class="goal-grid">
+                <div class="input-group">
+                    <label>Calories (kcal)</label>
+                    <input type="number" id="goalCal" placeholder="e.g. 2000" min="0">
+                </div>
+                <div class="input-group">
+                    <label>Protein (g)</label>
+                    <input type="number" id="goalProtein" placeholder="e.g. 150" min="0">
+                </div>
+                <div class="input-group">
+                    <label>Carbs (g)</label>
+                    <input type="number" id="goalCarbs" placeholder="e.g. 250" min="0">
+                </div>
+                <div class="input-group">
+                    <label>Fats (g)</label>
+                    <input type="number" id="goalFats" placeholder="e.g. 65" min="0">
+                </div>
+            </div>
+            <button class="btn btn-primary" onclick="saveGoal()">Save Goal &amp; Start Tracking</button>
+        </div>
+
+        <!-- DASHBOARD -->
+        <div id="dashboard" class="hidden">
+            <div class="goal-edit-bar">
+                <button class="btn btn-ghost" style="font-size:11px;padding:6px 14px;" onclick="editGoal()">⚙ Edit Goal</button>
+            </div>
+
+            <div class="cal-card">
+                <div class="cal-header">
+                    <div>
+                        <div class="cal-consumed" id="calConsumed">0</div>
+                        <div class="cal-goal-text">of <span id="calGoalText">0</span> kcal goal</div>
+                    </div>
+                    <div class="cal-remaining-badge under" id="calBadge">0 kcal left</div>
+                </div>
+                <div class="progress-wrap">
+                    <div class="progress-fill" id="calProgress" style="width:0%"></div>
+                </div>
+            </div>
+
+            <div class="macro-row">
+                <div class="macro-card protein">
+                    <div class="macro-name">Protein</div>
+                    <div class="macro-value" id="proteinConsumed">0<span style="font-size:14px">g</span></div>
+                    <div class="macro-sub">of <span id="proteinGoalText">0</span>g</div>
+                    <div class="macro-progress-wrap">
+                        <div class="macro-progress-fill" id="proteinProgress" style="width:0%"></div>
+                    </div>
+                </div>
+                <div class="macro-card carbs">
+                    <div class="macro-name">Carbs</div>
+                    <div class="macro-value" id="carbsConsumed">0<span style="font-size:14px">g</span></div>
+                    <div class="macro-sub">of <span id="carbsGoalText">0</span>g</div>
+                    <div class="macro-progress-wrap">
+                        <div class="macro-progress-fill" id="carbsProgress" style="width:0%"></div>
+                    </div>
+                </div>
+                <div class="macro-card fats">
+                    <div class="macro-name">Fats</div>
+                    <div class="macro-value" id="fatsConsumed">0<span style="font-size:14px">g</span></div>
+                    <div class="macro-sub">of <span id="fatsGoalText">0</span>g</div>
+                    <div class="macro-progress-wrap">
+                        <div class="macro-progress-fill" id="fatsProgress" style="width:0%"></div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="bottom-row">
+                <div class="chart-card">
+                    <div class="section-label">Macro Distribution</div>
+                    <div class="chart-canvas-wrap">
+                        <canvas id="macroChart" width="180" height="180"></canvas>
+                    </div>
+                    <div class="chart-legend">
+                        <div class="legend-item">
+                            <div class="legend-dot" style="background:var(--protein-c)"></div>
+                            <span class="legend-label">Protein</span>
+                            <span class="legend-val" id="legendProtein">0g</span>
+                        </div>
+                        <div class="legend-item">
+                            <div class="legend-dot" style="background:var(--carbs-c)"></div>
+                            <span class="legend-label">Carbs</span>
+                            <span class="legend-val" id="legendCarbs">0g</span>
+                        </div>
+                        <div class="legend-item">
+                            <div class="legend-dot" style="background:var(--fats-c)"></div>
+                            <span class="legend-label">Fats</span>
+                            <span class="legend-val" id="legendFats">0g</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="suggest-card">
+                    <div class="section-label">Smart Suggestions</div>
+                    <div class="suggest-list" id="suggestionList">
+                        <div style="color:var(--muted);font-size:12px;margin-top:12px;">Log meals to get personalized food suggestions based on your macro gaps.</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ADD MEAL -->
+        <div id="add-meal-section">
+            <div class="section-label">Log a Meal</div>
+            <div class="meal-form-row">
+                <div class="input-group">
+                    <label>Food Item</label>
+                    <input type="text" id="foodInput" placeholder="Search or type food name..." list="foodSuggestions" oninput="onFoodInput()">
+                    <datalist id="foodSuggestions"></datalist>
+                </div>
+                <div class="input-group">
+                    <label>Quantity (g)</label>
+                    <input type="number" id="qtyInput" placeholder="100" min="1" oninput="onFoodInput()">
+                </div>
+                <button class="btn btn-primary" onclick="addMeal()">Add</button>
+            </div>
+            <div class="food-preview" id="foodPreview">
+                <div class="prev-stat">Cal: <span id="prevCal">-</span></div>
+                <div class="prev-stat">Protein: <span id="prevProtein">-</span>g</div>
+                <div class="prev-stat">Carbs: <span id="prevCarbs">-</span>g</div>
+                <div class="prev-stat">Fats: <span id="prevFats">-</span>g</div>
+            </div>
+        </div>
+
+        <!-- MEALS LOG -->
+        <div id="meals-section">
+            <div class="meals-header">
+                <div class="section-label" style="margin-bottom:0">Today's Log</div>
+                <button class="btn btn-ghost" style="font-size:11px;padding:6px 14px;" onclick="confirmReset()">Reset Day</button>
+            </div>
+            <div id="meals-list">
+                <div class="empty-state">
+                    <span class="empty-icon">🥗</span> No meals logged yet. Add your first meal above!
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- EDIT MODAL -->
+    <div class="modal-overlay hidden" id="editModal">
+        <div class="modal">
+            <div class="modal-title">Edit Meal</div>
+            <div class="input-group" style="margin-bottom:12px">
+                <label>Food Name</label>
+                <input type="text" id="editFoodName" readonly style="opacity:0.5">
+            </div>
             <div class="input-group">
-              <label>Remind every (hours)</label>
-              <input type="number" id="waterIntervalHrs" value="2" min="1" max="4" onchange="saveNotifSettings()">
+                <label>Quantity (g)</label>
+                <input type="number" id="editQty" min="1">
             </div>
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
-              <div class="input-group">
-                <label>Wake-up time</label>
-                <input type="time" id="waterStart" value="08:00" onchange="saveNotifSettings()"
-                  style="background:var(--bg);border:1px solid var(--border);border-radius:var(--radius-sm);color:var(--text);font-family:'DM Mono',monospace;font-size:14px;padding:10px 14px;width:100%;outline:none">
-              </div>
-              <div class="input-group">
-                <label>Sleep time</label>
-                <input type="time" id="waterEnd" value="22:00" onchange="saveNotifSettings()"
-                  style="background:var(--bg);border:1px solid var(--border);border-radius:var(--radius-sm);color:var(--text);font-family:'DM Mono',monospace;font-size:14px;padding:10px 14px;width:100%;outline:none">
-              </div>
+            <div class="modal-actions">
+                <button class="btn btn-ghost" onclick="closeModal()">Cancel</button>
+                <button class="btn btn-primary" onclick="saveEdit()">Save</button>
             </div>
-            <div id="waterSlotsPreview" style="font-size:11px;color:var(--muted);background:var(--bg);padding:10px 12px;border-radius:var(--radius-sm);border:1px solid var(--border);line-height:1.8"></div>
-          </div>
-
         </div>
-      </div>
-
-      <div class="modal-actions" style="margin-top:24px">
-        <button class="btn btn-ghost" onclick="closeNotifModal()">Close</button>
-        <button class="btn btn-primary" id="notifRequestBtn" onclick="requestNotifPermission()" style="display:none">Enable Notifications</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- GOAL SETUP -->
-  <div id="goal-setup">
-    <div class="section-label">Set Your Daily Goals</div>
-    <div class="goal-grid">
-      <div class="input-group">
-        <label>Calories (kcal)</label>
-        <input type="number" id="goalCal" placeholder="e.g. 2000" min="0">
-      </div>
-      <div class="input-group">
-        <label>Protein (g)</label>
-        <input type="number" id="goalProtein" placeholder="e.g. 150" min="0">
-      </div>
-      <div class="input-group">
-        <label>Carbs (g)</label>
-        <input type="number" id="goalCarbs" placeholder="e.g. 250" min="0">
-      </div>
-      <div class="input-group">
-        <label>Fats (g)</label>
-        <input type="number" id="goalFats" placeholder="e.g. 65" min="0">
-      </div>
-    </div>
-    <button class="btn btn-primary" onclick="saveGoal()">Save Goal &amp; Start Tracking</button>
-  </div>
-
-  <!-- DASHBOARD -->
-  <div id="dashboard" class="hidden">
-    <div class="goal-edit-bar">
-      <button class="btn btn-ghost" style="font-size:11px;padding:6px 14px;" onclick="editGoal()">⚙ Edit Goal</button>
     </div>
 
-    <div class="cal-card">
-      <div class="cal-header">
-        <div>
-          <div class="cal-consumed" id="calConsumed">0</div>
-          <div class="cal-goal-text">of <span id="calGoalText">0</span> kcal goal</div>
+    <!-- RESET MODAL -->
+    <div class="modal-overlay hidden" id="resetModal">
+        <div class="modal">
+            <div class="modal-title">Reset today's log?</div>
+            <p style="color:var(--muted);font-size:13px;margin-bottom:8px">This will clear all meals for today. Your goal will be kept.</p>
+            <div class="modal-actions">
+                <button class="btn btn-ghost" onclick="closeResetModal()">Cancel</button>
+                <button class="btn btn-primary" style="background:var(--accent3);color:#fff;" onclick="resetDay()">Reset</button>
+            </div>
         </div>
-        <div class="cal-remaining-badge under" id="calBadge">0 kcal left</div>
-      </div>
-      <div class="progress-wrap">
-        <div class="progress-fill" id="calProgress" style="width:0%"></div>
-      </div>
     </div>
 
-    <div class="macro-row">
-      <div class="macro-card protein">
-        <div class="macro-name">Protein</div>
-        <div class="macro-value" id="proteinConsumed">0<span style="font-size:14px">g</span></div>
-        <div class="macro-sub">of <span id="proteinGoalText">0</span>g</div>
-        <div class="macro-progress-wrap">
-          <div class="macro-progress-fill" id="proteinProgress" style="width:0%"></div>
-        </div>
-      </div>
-      <div class="macro-card carbs">
-        <div class="macro-name">Carbs</div>
-        <div class="macro-value" id="carbsConsumed">0<span style="font-size:14px">g</span></div>
-        <div class="macro-sub">of <span id="carbsGoalText">0</span>g</div>
-        <div class="macro-progress-wrap">
-          <div class="macro-progress-fill" id="carbsProgress" style="width:0%"></div>
-        </div>
-      </div>
-      <div class="macro-card fats">
-        <div class="macro-name">Fats</div>
-        <div class="macro-value" id="fatsConsumed">0<span style="font-size:14px">g</span></div>
-        <div class="macro-sub">of <span id="fatsGoalText">0</span>g</div>
-        <div class="macro-progress-wrap">
-          <div class="macro-progress-fill" id="fatsProgress" style="width:0%"></div>
-        </div>
-      </div>
-    </div>
+    <div id="toast"></div>
 
-    <div class="bottom-row">
-      <div class="chart-card">
-        <div class="section-label">Macro Distribution</div>
-        <div class="chart-canvas-wrap">
-          <canvas id="macroChart" width="180" height="180"></canvas>
-        </div>
-        <div class="chart-legend">
-          <div class="legend-item">
-            <div class="legend-dot" style="background:var(--protein-c)"></div>
-            <span class="legend-label">Protein</span>
-            <span class="legend-val" id="legendProtein">0g</span>
-          </div>
-          <div class="legend-item">
-            <div class="legend-dot" style="background:var(--carbs-c)"></div>
-            <span class="legend-label">Carbs</span>
-            <span class="legend-val" id="legendCarbs">0g</span>
-          </div>
-          <div class="legend-item">
-            <div class="legend-dot" style="background:var(--fats-c)"></div>
-            <span class="legend-label">Fats</span>
-            <span class="legend-val" id="legendFats">0g</span>
-          </div>
-        </div>
-      </div>
-
-      <div class="suggest-card">
-        <div class="section-label">Smart Suggestions</div>
-        <div class="suggest-list" id="suggestionList">
-          <div style="color:var(--muted);font-size:12px;margin-top:12px;">Log meals to get personalized food suggestions based on your macro gaps.</div>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- ADD MEAL -->
-  <div id="add-meal-section">
-    <div class="section-label">Log a Meal</div>
-    <div class="meal-form-row">
-      <div class="input-group">
-        <label>Food Item</label>
-        <input type="text" id="foodInput" placeholder="Search or type food name..." list="foodSuggestions" oninput="onFoodInput()">
-        <datalist id="foodSuggestions"></datalist>
-      </div>
-      <div class="input-group">
-        <label>Quantity (g)</label>
-        <input type="number" id="qtyInput" placeholder="100" min="1" oninput="onFoodInput()">
-      </div>
-      <button class="btn btn-primary" onclick="addMeal()">Add</button>
-    </div>
-    <div class="food-preview" id="foodPreview">
-      <div class="prev-stat">Cal: <span id="prevCal">-</span></div>
-      <div class="prev-stat">Protein: <span id="prevProtein">-</span>g</div>
-      <div class="prev-stat">Carbs: <span id="prevCarbs">-</span>g</div>
-      <div class="prev-stat">Fats: <span id="prevFats">-</span>g</div>
-    </div>
-  </div>
-
-  <!-- MEALS LOG -->
-  <div id="meals-section">
-    <div class="meals-header">
-      <div class="section-label" style="margin-bottom:0">Today's Log</div>
-      <button class="btn btn-ghost" style="font-size:11px;padding:6px 14px;" onclick="confirmReset()">Reset Day</button>
-    </div>
-    <div id="meals-list">
-      <div class="empty-state">
-        <span class="empty-icon">🥗</span>
-        No meals logged yet. Add your first meal above!
-      </div>
-    </div>
-  </div>
-
-</div>
-
-<!-- EDIT MODAL -->
-<div class="modal-overlay hidden" id="editModal">
-  <div class="modal">
-    <div class="modal-title">Edit Meal</div>
-    <div class="input-group" style="margin-bottom:12px">
-      <label>Food Name</label>
-      <input type="text" id="editFoodName" readonly style="opacity:0.5">
-    </div>
-    <div class="input-group">
-      <label>Quantity (g)</label>
-      <input type="number" id="editQty" min="1">
-    </div>
-    <div class="modal-actions">
-      <button class="btn btn-ghost" onclick="closeModal()">Cancel</button>
-      <button class="btn btn-primary" onclick="saveEdit()">Save</button>
-    </div>
-  </div>
-</div>
-
-<!-- RESET MODAL -->
-<div class="modal-overlay hidden" id="resetModal">
-  <div class="modal">
-    <div class="modal-title">Reset today's log?</div>
-    <p style="color:var(--muted);font-size:13px;margin-bottom:8px">This will clear all meals for today. Your goal will be kept.</p>
-    <div class="modal-actions">
-      <button class="btn btn-ghost" onclick="closeResetModal()">Cancel</button>
-      <button class="btn btn-primary" style="background:var(--accent3);color:#fff;" onclick="resetDay()">Reset</button>
-    </div>
-  </div>
-</div>
-
-<div id="toast"></div>
-
-<script src="script.js" defer></script>
+    <script src="script.js" defer></script>
 </body>
+
 </html>
